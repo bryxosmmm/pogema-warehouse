@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+// Native port of smart-buildings-2026/starter-kit (Google Smart Buildings Simulator).
+#ifndef PUFFER_SMART_BUILDINGS_SCENE_H
+#define PUFFER_SMART_BUILDINGS_SCENE_H
+
+#include <stdint.h>
+
+#define SB_MAGIC UINT64_C(0x3130304253465550) // PUFSB001, little endian
+#define SB_VERSION 1
+#define SB_CLOCK_WIDTH 12
+#define SB_AHU_WIDTH 8
+#define SB_ZONE_WIDTH 7
+
+enum SbCount {
+    SB_GRID,
+    SB_SOLVED,
+    SB_ZONES,
+    SB_AHUS,
+    SB_STEPS,
+    SB_OBSERVATIONS,
+    SB_AUX,
+    SB_CANDIDATES,
+    SB_LOWER_NNZ,
+    SB_UPPER_NNZ,
+    SB_ROOM_CVS,
+    SB_OCCUPANTS,
+    SB_ROWS,
+    SB_COLS,
+    SB_ACTIONS,
+    SB_OCCUPANCY_AUX_INDEX
+};
+
+enum SbSection {
+    SB_SOLVED_INDEX,
+    SB_CAPACITY,
+    SB_EXPOSURE,
+    SB_MASS_COUPLING,
+    SB_MASS_RETAINED,
+    SB_MASS_GAINED,
+    SB_PERM_ROW,
+    SB_PERM_COL,
+    SB_LOWER_PTR,
+    SB_LOWER_INDEX,
+    SB_LOWER_VALUE,
+    SB_UPPER_PTR,
+    SB_UPPER_INDEX,
+    SB_UPPER_VALUE,
+    SB_APPLIED_PTR,
+    SB_APPLIED_INDEX,
+    SB_APPLIED_VALUE,
+    SB_SENSED_PTR,
+    SB_SENSED_INDEX,
+    SB_SENSED_VALUE,
+    SB_RESPONSE,
+    SB_ROOM_PTR,
+    SB_ROOM_INDEX,
+    SB_CANDIDATE_PTR,
+    SB_CANDIDATE_INDEX,
+    SB_ROOM_ORDER,
+    SB_OCCUPANCY_ORDER,
+    SB_ZONE_AHU,
+    SB_ZONE_PARAMETERS,
+    SB_AHU_PARAMETERS,
+    SB_OBSERVATION_FIELDS,
+    SB_ACTION_FIELDS,
+    SB_CLOCK,
+    SB_TIME_FEATURES,
+    SB_CONVECTION_RNG,
+    SB_OCCUPANCY_RNG,
+    SB_SECTION_COUNT
+};
+
+enum SbParameter {
+    SB_DT,
+    SB_INITIAL_TEMP,
+    SB_WATER_SETPOINT,
+    SB_WATER_RETURN,
+    SB_HEATING_RATE,
+    SB_COOLING_RATE,
+    SB_TANK_CAPACITY,
+    SB_TANK_CONDUCTANCE,
+    SB_PUMP_HEAD,
+    SB_PUMP_EFFICIENCY,
+    SB_HEADER_RESISTANCE,
+    SB_INTERNAL_GAIN,
+    SB_STANDBY_FRACTION,
+    SB_OCCUPANT_HEAT,
+    SB_CV_AREA,
+    SB_COMFORT_WEIGHT,
+    SB_ENERGY_WEIGHT,
+    SB_CARBON_WEIGHT,
+    SB_DEVIATION_REFERENCE,
+    SB_PRODUCTIVITY_RATIO,
+    SB_OCCUPANCY_NORMALIZER,
+    SB_CONVECTION_PROBABILITY,
+    SB_ARRIVAL_START,
+    SB_ARRIVAL_END,
+    SB_DEPARTURE_START,
+    SB_DEPARTURE_END,
+    SB_ARRIVAL_PROBABILITY,
+    SB_DEPARTURE_PROBABILITY,
+    SB_PARAMETER_COUNT
+};
+
+enum SbEntity { SB_ZONE_ENTITY, SB_AHU_ENTITY, SB_WATER_ENTITY, SB_AUX_ENTITY };
+
+// Field order is also the canonical padded Ocean observation layout.
+enum SbZoneField { SB_Z_TEMP, SB_Z_HEATING, SB_Z_COOLING, SB_Z_DAMPER, SB_Z_REHEAT, SB_Z_FLOW };
+
+enum SbAhuField {
+    SB_A_REQUESTS,
+    SB_A_PRESSURE_SET,
+    SB_A_PRESSURE,
+    SB_A_FLOW_SET,
+    SB_A_FLOW,
+    SB_A_TEMP,
+    SB_A_TEMP_SET,
+    SB_A_SUPPLY_RUN,
+    SB_A_EXHAUST_RUN,
+    SB_A_SUPPLY_SPEED,
+    SB_A_DISCHARGE_SPEED,
+    SB_A_OUTSIDE_FLOW,
+    SB_A_RUN,
+    SB_A_RECIRCULATION,
+    SB_A_OUTSIDE_TEMP
+};
+
+enum SbWaterField {
+    SB_W_TEMP_SET,
+    SB_W_TEMP,
+    SB_W_REQUESTS,
+    SB_W_RUN,
+    SB_W_STATUS,
+    SB_W_PRESSURE_SET,
+    SB_W_PRESSURE
+};
+
+enum SbActionField {
+    SB_ACT_RUN,
+    SB_ACT_TEMP,
+    SB_ACT_PRESSURE,
+    SB_ACT_RECIRCULATION,
+    SB_ACT_DAMPER,
+    SB_ACT_REHEAT
+};
+
+typedef struct {
+    uint64_t magic;
+    uint32_t version;
+    uint32_t endian;
+    int32_t count[16];
+    uint64_t offset[SB_SECTION_COUNT];
+    double parameter[SB_PARAMETER_COUNT];
+} SbHeader;
+
+typedef struct {
+    int32_t entity, index, field, slot;
+    double mean, scale;
+} SbField;
+
+typedef struct {
+    uint32_t index;
+    uint32_t state[624];
+} SbRandom;
+
+#endif

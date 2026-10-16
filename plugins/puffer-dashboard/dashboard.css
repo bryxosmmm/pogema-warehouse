@@ -1,0 +1,18 @@
+[data-role="puffer-dashboard.fish-track"] {
+    overflow: hidden;
+}
+
+[data-role="puffer-dashboard.fish"] {
+    animation: puffer-dashboard-swim 5s ease-in-out infinite alternate;
+}
+
+.sf-paused [data-role="puffer-dashboard.fish"],
+.sf-covered [data-role="puffer-dashboard.fish"],
+.sf-still [data-role="puffer-dashboard.fish"] {
+    animation-play-state: paused;
+}
+
+@keyframes puffer-dashboard-swim {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(100% - 2 * var(--sf-cw))); }
+}

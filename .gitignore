@@ -132,6 +132,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+/.direnv/
 
 # Spyder project settings
 .spyderproject
@@ -197,3 +198,7 @@ resources/trailer/shots/*.mp4
 .refactor-snapshots/
 
 vendor/fast-nle/
+
+# Generated native Smart Buildings assets and CPU preview
+/resources/smart_buildings/
+/smart_buildings

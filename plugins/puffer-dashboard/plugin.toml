@@ -1,0 +1,14 @@
+schema = 1
+id = "puffer-dashboard"
+name = "PufferLib"
+version = "0.1.0"
+description = "Live native training dashboard, including on SSH hosts."
+host = "host.luau"
+window = "window.luau"
+styles = ["dashboard.css"]
+
+[[blocks]]
+id = "dashboard"
+title = "PufferLib dashboard"
+files = ["*.pufferdash"]
+palette = false
