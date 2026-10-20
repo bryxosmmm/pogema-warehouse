@@ -5,6 +5,62 @@ PufferLib is a fast and sane reinforcement learning library that can train tiny,
 
 All of our documentation is hosted at [puffer.ai](https://puffer.ai "PufferLib Documentation"). @jsuarez5341 on [Discord](https://discord.gg/puffer) for support. Post there before opening issues. We're always looking for new contributors!
 
+## POGEMA Ocean environment
+
+`ocean/pogema/pogema.h` is a native C implementation of the
+[POGEMA](https://github.com/Cognitive-AI-Systems/pogema) grid-world dynamics,
+referenced against upstream revision `91bbceea20ab5e7fbb44727abb00209bbc759147`.
+It uses the standard Ocean interface and existing policy/trainer; Python is
+not involved in stepping.
+
+```sh
+bash build.sh pogema --cpu
+./pogema
+# On a CUDA training machine:
+bash build.sh pogema
+./pogema train
+```
+
+The default task has 16 agents on a random 32×32 map, obstacle density 0.3,
+and a 256-step horizon. Five actions are stay/up/down/left/right. Observations
+are contiguous float32 obstacle, agent-occupancy, and clamped-target planes,
+with fixed radius 5: `3 × 11 × 11 = 363` values per agent. Occupancy includes
+the observing agent. Change the observation radius in the header and rebuild
+both environment and policies if a different tensor shape is needed.
+
+`env.collision_system` selects priority (0), block-both (1), or soft (2).
+Soft preserves upstream's swap rejection, vertex-conflict priority, cascading
+cancellations, and legal movement cycles. `env.on_target` selects finish and
+disappear (0), cooperative completion with agents remaining present (1), or
+lifelong goal replacement (2). Cooperative reward is only given when **all**
+agents are on their goals together; lifelong reward is per delivery.
+
+Map generation pairs globally shuffled cells within connected components.
+Initial starts and goals are distinct and disjoint; lifelong targets remain
+reachable. Generation fails with an assertion after ten unsuccessful map
+attempts instead of hanging on an overcrowded configuration. Native seeds are
+repeatable, but do not reproduce NumPy's random maps or goal sequences.
+This Ocean interface provides generated square maps and default three-plane
+observations, not POGEMA's Python wrappers, map registry, or dictionary APIs.
+
+Finished agents retain fixed buffer slots, zero reward, and terminal state
+until the shared world ends. The world auto-resets when solved or timed out,
+retaining the final rewards and marking every slot terminal for recurrent
+state reset. Logs include success fraction (`perf`, or deliveries per
+agent-step in lifelong mode), collective success (`score`), return per agent,
+episode length, and total deliveries per world-step (`throughput`).
+
+All simulation storage is allocated once at init. Stepping allocates nothing;
+collision scratch touches agent source/destination cells rather than clearing
+the whole map. Rendering uses circles for agents, matching outlines for goals,
+and a white ring for the selected agent. **Tab** selects an agent;
+**Shift+arrows/WASD** controls it.
+
+`tests/test_pogema.c` covers collisions, cycles, goal modes, terminal/reset
+semantics, observation boundaries, task-generation invariants, deterministic
+reset, and randomized lifelong rollouts. The native transition logic was also
+compared against upstream on identical states and actions.
+
 ## Smart Buildings Ocean environment
 
 `ocean/smart_buildings` is a native C port of the
