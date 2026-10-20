@@ -151,6 +151,60 @@ reward retention, tank rate limits, reset persistence, and invalid-action
 atomicity, plus distinct convection noise for different vector seeds. Pass an
 exported scenario filename to its executable.
 
+## WebAssembly preview in Tern
+
+CPU-compatible Ocean environments can run locally as WebAssembly, with Raylib
+rendering through WebGL. Breakout works in Chromium and Tern's native macOS
+browser pane; no rendering plugin or trainer changes are required.
+
+```sh
+nix shell --inputs-from . nixpkgs#emscripten --command bash build.sh breakout --web
+python3 -m http.server 8765 --bind 127.0.0.1 --directory build/web/breakout
+```
+
+With that server running, open the demo beside the current pane:
+
+```sh
+tern ctl browser open http://127.0.0.1:8765/game.html
+```
+
+The same URL works in an ordinary browser. The canvas fits the available width
+and height while retaining its aspect ratio and simulation resolution. Click
+the game, then hold **Left Shift + A/D** or **Left Shift + arrow keys** to take
+control; release Shift to resume the loaded policy.
+
+For pretrained inference, the existing build reads weights from
+`$PUFFER_WEBSITE_DIR/docs/assets/models/breakout_web_weights.bin` (preferred) or
+`breakout_weights.bin`, plus optional `config/breakout_web.ini`. That directory
+defaults to `../docker/puffer.ai`; policy dimensions must match the checkpoint.
+Without weights, the environment still runs with manual controls. The tested
+local demo stages the preserved replay checkpoint under
+`build/wasm-breakout-site/docs/assets/models/breakout_weights.bin`; rebuild it
+with `PUFFER_WEBSITE_DIR="$PWD/build/wasm-breakout-site"` before the build command.
+This is local simulation and CPU inference, not CUDA training or a video stream.
+
+### Constellation sweep viewer
+
+The standalone Constellation dashboard also has a browser build:
+
+```sh
+nix shell --inputs-from . nixpkgs#emscripten --command bash build.sh constellation --web
+python3 -m http.server 8766 --bind 127.0.0.1 --directory build/web/constellation
+```
+
+With the server running, open it in the current Tern window:
+
+```sh
+tern ctl browser open http://127.0.0.1:8766/game.html
+```
+
+This loads `resources/constellation/experiments.ini` and its existing Raylib
+controls and WebGL shaders. The fixed-width dashboard scales to fit the pane;
+zoom the pane for more readable labels. The cache is bundled at build time,
+not connected to live training or remote logs. Rebuild after refreshing it.
+The web heap starts at 64 MiB and can grow. The native build remains
+`bash build.sh constellation`, producing `./seethestars`.
+
 ## Tern training dashboard
 
 The native dashboard mirrors PufferLib's console: stats, rollout/train timings,

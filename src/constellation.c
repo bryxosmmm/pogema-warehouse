@@ -1238,7 +1238,7 @@ int main(void) {
     );
 
     // Allows the vertex shader to set the point size of each particle individually
-    #ifndef GRAPHICS_API_OPENGL_ES2
+    #if !defined(GRAPHICS_API_OPENGL_ES2) && !defined(GRAPHICS_API_OPENGL_ES3)
     glEnable(GL_PROGRAM_POINT_SIZE);
     #endif
 

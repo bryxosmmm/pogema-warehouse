@@ -34,8 +34,16 @@
     <link rel="shortcut icon" href="https://www.raylib.com/favicon.ico">
 
     <style>
-        body { margin: 0px; overflow: hidden; background-color: black; }
-        canvas.emscripten { border: 0px none; background-color: black; }
+        body {
+            margin: 0;
+            height: 100vh;
+            overflow: hidden;
+            display: grid;
+            place-items: center;
+            background-color: black;
+        }
+        canvas.emscripten { display: block; border: 0; background-color: black; }
+        #output { display: none; }
     </style>
     <script type='text/javascript' src="https://cdn.jsdelivr.net/gh/eligrey/FileSaver.js/dist/FileSaver.min.js"> </script>
     <script type='text/javascript'>
@@ -92,6 +100,17 @@
                     return canvas;
                 })()
             };
+            // Fit the display without changing the simulation's coordinate system.
+            const canvas = Module.canvas;
+            function fitCanvas() {
+                const scale = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
+                canvas.style.width = canvas.width * scale + 'px';
+                canvas.style.height = canvas.height * scale + 'px';
+            }
+            new ResizeObserver(fitCanvas).observe(document.body);
+            new MutationObserver(fitCanvas).observe(canvas, {
+                attributes: true, attributeFilter: ['width', 'height']
+            });
         </script>
         {{{ SCRIPT }}}
     </body>

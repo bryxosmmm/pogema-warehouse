@@ -17,6 +17,7 @@ set -e
 #                                    # copy build/web/ENV/* to ../docker/puffer.ai/docs/assets/ENV/
 #   ./build.sh breakout --profile    # Kernel profiling binary
 #   ./build.sh constellation         # Sweep dashboard -> ./seethestars
+#   ./build.sh constellation --web   # Browser sweep dashboard -> build/web/constellation/
 #   ./build.sh cache_data            # Sweep log cache -> ./cache_data
 #   ./build.sh trailer               # 5.0 trailer -> ./resources/trailer/trailer (also exports diagrams)
 #
@@ -148,7 +149,9 @@ fi
 if [ "$ENV" = "constellation" ]; then
     SRC_DIR="src"
     OUTPUT_NAME="seethestars"
-    STANDALONE=1
+    if [ "$MODE" != "web" ]; then
+        STANDALONE=1
+    fi
     CLANG_WARN+=(-Wno-unused-function)
 elif [ "$ENV" = "cache_data" ]; then
     SRC_DIR="src"
@@ -316,10 +319,23 @@ elif [ "$MODE" = "web" ]; then
         source "$SRC_DIR/web.sh"
         exit 0
     fi
-    ENV_HEADER="$SRC_DIR/$ENV.h"
-    if ! grep -q 'typedef[[:space:]].*obs_t' "$ENV_HEADER" 2>/dev/null; then
-        echo "Error: $ENV_HEADER must typedef obs_t for web eval"
-        exit 1
+    if [ "$ENV" = "constellation" ]; then
+        WEB_SOURCE="$SRC_FILE"
+        WEB_DEFINES=()
+        WEB_MEMORY=64MB
+    else
+        ENV_HEADER="$SRC_DIR/$ENV.h"
+        if ! grep -q 'typedef[[:space:]].*obs_t' "$ENV_HEADER" 2>/dev/null; then
+            echo "Error: $ENV_HEADER must typedef obs_t for web eval"
+            exit 1
+        fi
+        WEB_SOURCE="src/puffercpu.c"
+        WEB_DEFINES=(
+            -DPUFFERCPU_EVAL_MAIN
+            -DENV_HEADER=\"$ENV_HEADER\"
+            -DPUFFER_ENV_NAME=\"$ENV\"
+        )
+        WEB_MEMORY=512MB
     fi
     mkdir -p "build/web/$ENV"
     WEBSITE_DIR="${PUFFER_WEBSITE_DIR:-../docker/puffer.ai}"
@@ -369,7 +385,7 @@ elif [ "$MODE" = "web" ]; then
     fi
     emcc \
         -o "build/web/$ENV/game.html" \
-        src/puffercpu.c $EXTRA_SRC \
+        "$WEB_SOURCE" $EXTRA_SRC \
         -O3 -Wall -Wno-narrowing -Wno-unreachable-code \
         "${LINK_ARCHIVES[@]}" \
         -I. -Isrc -I$SRC_DIR -Ivendor "${INCLUDES[@]}" \
@@ -378,11 +394,9 @@ elif [ "$MODE" = "web" ]; then
         -sUSE_GLFW=3 -sUSE_WEBGL2=1 -sASYNCIFY -sFILESYSTEM -sFORCE_FILESYSTEM=1 \
         --js-library vendor/puf_web_vsync.js \
         --shell-file vendor/minshell.html \
-        -sINITIAL_MEMORY=512MB -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=512KB \
+        -sINITIAL_MEMORY="$WEB_MEMORY" -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=512KB \
         -DPLATFORM_WEB -DGRAPHICS_API_OPENGL_ES3 \
-        -DPUFFERCPU_EVAL_MAIN \
-        -DENV_HEADER=\"$ENV_HEADER\" \
-        -DPUFFER_ENV_NAME=\"$ENV\" \
+        "${WEB_DEFINES[@]}" \
         --preload-file resources/shared@resources/shared \
         "${PRELOAD_ENV[@]}" \
         "${PRELOAD[@]}" \
