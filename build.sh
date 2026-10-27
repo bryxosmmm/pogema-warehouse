@@ -138,6 +138,16 @@ if [ -n "${NVCC_EXTRA:-}" ]; then
 fi
 SRC_FILE=""
 
+if [ "$ENV" = "pogema" ]; then
+    for key in POGEMA_RADIUS POGEMA_OBSERVATION \
+        POGEMA_MAP_WIDTH POGEMA_MAP_HEIGHT POGEMA_MAX_AGENTS; do
+        if [ -n "${!key}" ]; then
+            [[ "${!key}" =~ ^[0-9]+$ ]] || { echo "Invalid $key"; exit 1; }
+            EXTRA_CFLAGS+=("-D$key=${!key}")
+        fi
+    done
+fi
+
 if [ "$ENV" = "clifford" ]; then
     EXTRA_CFLAGS+=(-DCLIFFORD_USE_SHORTCUT_GATES="${CLIFFORD_USE_SHORTCUT_GATES:-0}")
     EXTRA_CFLAGS+=(-DCLIFFORD_PAIR_ONEHOT="${CLIFFORD_PAIR_ONEHOT:-0}")

@@ -7,11 +7,11 @@ All of our documentation is hosted at [puffer.ai](https://puffer.ai "PufferLib D
 
 ## POGEMA Ocean environment
 
-`ocean/pogema/pogema.h` is a native C implementation of the
-[POGEMA](https://github.com/Cognitive-AI-Systems/pogema) grid-world dynamics,
-referenced against upstream revision `91bbceea20ab5e7fbb44727abb00209bbc759147`.
-It uses the standard Ocean interface and existing policy/trainer; Python is
-not involved in stepping.
+`ocean/pogema/pogema.h` implements the standard
+[POGEMA](https://github.com/Cognitive-AI-Systems/pogema) task semantics in native C,
+referenced against revision `91bbceea20ab5e7fbb44727abb00209bbc759147`.
+Configuration, map loading, generation, simulation, and rendering need **no
+Python**. It uses the existing Ocean buffers, policy, and trainer.
 
 ```sh
 bash build.sh pogema --cpu
@@ -21,45 +21,233 @@ bash build.sh pogema
 ./pogema train
 ```
 
+The initial training recipe in `config/pogema.ini` uses the default MLP
+encoder/decoder and 128-wide, two-layer MinGRU core, not a custom CNN.
+Its 10M budget rounds down to 9,961,472 agent-steps (38 full rollout batches).
+Gamma 0.99 and GAE lambda 0.95 follow the
+[Python baseline defaults](https://github.com/Tviskaron/pogema-baselines/blob/main/appo/utils/config_validation.py);
+the native optimizer keeps learning rate 0.001 rather than copying Adam's rate.
+PPO clip 0.1, entropy 0.003, value coefficient 0.5, and gradient norm limit 1.0
+are starting hyperparameters, not a tuned recipe. The first RTX 3090 smoke
+run completed and produced loadable weights, but did not improve agent success
+over its untrained baseline.
+
 The default task has 16 agents on a random 32×32 map, obstacle density 0.3,
-and a 256-step horizon. Five actions are stay/up/down/left/right. Observations
-are contiguous float32 obstacle, agent-occupancy, and clamped-target planes,
-with fixed radius 5: `3 × 11 × 11 = 363` values per agent. Occupancy includes
-the observing agent. Change the observation radius in the header and rebuild
-both environment and policies if a different tensor shape is needed.
+empty space beyond the enclosing wall, and a 256-step horizon. Actions are
+stay/up/down/left/right. `collision_system` accepts `priority`, `block_both`,
+or `soft` (also 0/1/2). Soft preserves upstream's vertex-conflict ordering,
+swap rejection, cascading cancellations, and legal movement cycles.
+`on_target` accepts `finish`, `nothing`, or `restart` (also 0/1/2):
+disappear on arrival, cooperative completion, or lifelong goal replacement.
+Cooperative reward is only given when all agents occupy their goals together.
 
-`env.collision_system` selects priority (0), block-both (1), or soft (2).
-Soft preserves upstream's swap rejection, vertex-conflict priority, cascading
-cancellations, and legal movement cycles. `env.on_target` selects finish and
-disappear (0), cooperative completion with agents remaining present (1), or
-lifelong goal replacement (2). Cooperative reward is only given when **all**
-agents are on their goals together; lifelong reward is per delivery.
+### Native task data
 
-Map generation pairs globally shuffled cells within connected components.
-Initial starts and goals are distinct and disjoint; lifelong targets remain
-reachable. Generation fails with an assertion after ten unsuccessful map
-attempts instead of hanging on an overcrowded configuration. Native seeds are
-repeatable, but do not reproduce NumPy's random maps or goal sequences.
-This Ocean interface provides generated square maps and default three-plane
-observations, not POGEMA's Python wrappers, map registry, or dictionary APIs.
+`env.width` and `env.height` select rectangular generated maps; both zero use
+`env.size`. `env.map_path` loads a whitespace-separated rectangular ASCII map.
+It supports upstream's `.`, `#`, `a`–`z` starts, `A`–`Z` targets, and `@/$/!`
+pool markers. Lettered agents/targets are sorted by label and infer the agent
+count. With pool markers present, `.` belongs to both pools, `@` only to
+starts, `$` only to targets, and `!` to neither. Without pool markers, plain
+free cells use the connected-component task generator.
 
-Finished agents retain fixed buffer slots, zero reward, and terminal state
-until the shared world ends. The world auto-resets when solved or timed out,
-retaining the final rewards and marking every slot terminal for recurrent
-state reset. Logs include success fraction (`perf`, or deliveries per
-agent-step in lifelong mode), collective success (`score`), return per agent,
-episode length, and total deliveries per world-step (`throughput`).
+Coordinates are zero-based row/column pairs. Set `agents_xy`, `targets_xy`,
+`possible_agents_xy`, and `possible_targets_xy` as flat comma-separated lists.
+`goal_lengths` partitions `targets_xy` into per-agent sequences; absent lengths
+mean one target per agent. Lifelong explicit sequences require at least two
+entries and cycle in the configured order, including repeated coordinates.
+Sequences also work with randomly generated starts. Candidate start and goal
+pools are shuffled independently, so they may overlap, as upstream permits.
+Unconstrained generation instead pairs distinct, disjoint starts/goals within
+connected components. Without explicit sequences, lifelong goals come from a
+configured target pool or, otherwise, the agent's connected component. Pools
+are not silently connectivity-filtered.
 
-All simulation storage is allocated once at init. Stepping allocates nothing;
-collision scratch touches agent source/destination cells rather than clearing
-the whole map. Rendering uses circles for agents, matching outlines for goals,
-and a white ring for the selected agent. **Tab** selects an agent;
-**Shift+arrows/WASD** controls it.
+For longer tasks, `env.task_path` reads another **native INI** containing an
+`[env]` section. Its task settings override those in `config/pogema.ini` and
+the command line. Paths are relative to the working directory. For example:
 
-`tests/test_pogema.c` covers collisions, cycles, goal modes, terminal/reset
-semantics, observation boundaries, task-generation invariants, deterministic
-reset, and randomized lifelong rollouts. The native transition logic was also
-compared against upstream on identical states and actions.
+```ini
+[env]
+num_agents = 2
+width = 8
+height = 4
+density = 0
+max_episode_steps = 128
+collision_system = soft
+on_target = restart
+agents_xy = 0,0,3,7
+targets_xy = 0,7,0,0,3,0,3,7
+goal_lengths = 2,2
+```
+
+Run it with `./pogema --env.task_path=path/to/task.ini`. Set `vec.total_agents`
+to a multiple of the task's agent count for training. Native map paths replace
+Python's in-process map registry; no Python objects or setup converter are used.
+
+### Procedural mazes
+
+Set `env.map_generator=maze` (or `1`) to generate a fresh connected maze at
+every episode reset. `random` (or `0`) remains the default obstacle generator.
+The maze path is native C and reuses existing reset scratch buffers: no
+additional heap allocation, Python runtime, or per-step generator work.
+
+```sh
+bash build.sh pogema --cpu
+./pogema --env.map_generator=maze --env.maze_corridor_width=1 \
+  --env.maze_loop_fraction=0.05 --env.max_episode_steps=1024
+# Use the same env overrides with ./pogema train on a CUDA build.
+```
+
+| Parameter | Meaning |
+|---|---|
+| `maze_corridor_width` | Positive integer passage/junction width in grid cells; default 1 |
+| `maze_loop_fraction` | Fraction of missing coarse-lattice connections opened after tree generation, rounded to nearest integer; default 0.05, range [0, 1] |
+
+An iterative randomized depth-first search carves a spanning tree of junctions,
+then samples additional connections without replacement. With width 1 and
+fraction 0, the actual free-cell graph is a tree: every pair has a unique route.
+Added connections create bypasses; fraction 1 opens every coarse-lattice edge.
+For C columns and R rows of junctions, the number added is
+`floor(maze_loop_fraction * (C - 1) * (R - 1) + 0.5)`.
+This is also the free-cell graph's cycle rank for width 1. Wider junctions
+contain additional internal cycles, so the coarse count is not their cell-level
+cycle rank.
+
+Each dimension accommodates `floor((dimension - 1) / (width + 1))` junctions.
+The interior has a wall border; unused trailing rows/columns stay walls. Odd,
+even, and rectangular dimensions are supported without changing the requested
+map size. Increasing passage width at fixed dimensions reduces junction count:
+it changes both capacity and network size, not capacity alone.
+
+DFS deliberately favors winding corridors; it does not sample spanning trees
+uniformly. Narrow corridors, bridges, and limited bypasses target structured
+navigation and coordination challenges, not a certified hardness score.
+[Connectivity research](https://ojs.aaai.org/index.php/ICAPS/article/view/31508)
+finds an empirical, non-monotonic relationship between connectivity and MAPF
+hardness; [PRIMAL2](https://arxiv.org/abs/2010.08184) studies coordination in
+structured narrow-corridor environments. No spectral eigensolver runs at reset.
+
+Maze interiors ignore `density`. Maze mode rejects `map_path`, explicit
+start/target coordinates, goal sequences, and candidate coordinate pools:
+fixed coordinates cannot safely describe a newly generated map each episode.
+Starts and goals use the existing connected-component sampler and remain
+distinct and disjoint. Initialization rejects insufficient free space.
+Connectivity and individual reachability do **not** certify joint solvability;
+especially narrow tree mazes can produce impossible assignments. Longer paths
+also need a suitable explicit horizon: maze mode does not silently change it.
+
+Actions, observations, rewards, collision modes, and goal behavior are unchanged.
+Loaded maps and existing random-map generation keep their original behavior.
+The maze tests in `tests/test_pogema.c` check cell-level connectivity, passage
+geometry, cycle counts, placement, seed reproducibility, and small-map capacity.
+
+### Observation schemas
+
+All fields are contiguous float32, without normalization or omitted dictionary
+fields. Let `P = (2R+1)²` and `G` be the full padded global grid size.
+
+| Build setting | Upstream mode | Buffer order |
+|---|---|---|
+| `POGEMA_OBSERVATION=0` | `default` | Obstacles `[P]`, occupancy `[P]`, clamped own target `[P]` |
+| `POGEMA_OBSERVATION=1` | `POMAPF` | Obstacles `[P]`, occupancy `[P]`, relative xy `[2]`, relative target xy `[2]` |
+| `POGEMA_OBSERVATION=2` | `MAPF` | POMAPF fields, global obstacles `[G]`, global xy `[2]`, global target xy `[2]` |
+
+Relative coordinates are measured from the agent's episode start; global
+coordinates include upstream's artificial border. Occupancy includes the
+observing agent while active. Named offsets are `POGEMA_XY`,
+`POGEMA_TARGET_XY`, `POGEMA_GLOBAL_MAP`, `POGEMA_GLOBAL_XY`, and
+`POGEMA_GLOBAL_TARGET_XY`. Immutable global obstacle fields are written once
+per reset, not recopied every step.
+
+Ocean tensor shapes are compile-time constants. Rebuild both environment and
+policies to change radius or schema:
+
+```sh
+POGEMA_RADIUS=3 POGEMA_OBSERVATION=1 bash build.sh pogema --cpu
+POGEMA_OBSERVATION=2 POGEMA_MAP_WIDTH=8 POGEMA_MAP_HEIGHT=4 \
+  bash build.sh pogema --cpu
+```
+
+The default radius is 5 (363 values in default mode). MAPF builds require the
+exact configured map dimensions. Optional task `obs_radius` and
+`observation_type` fields assert compatibility; `0`/`auto` use the compiled
+schema. Agent capacity defaults to 1,024 and can be changed at build time with
+`POGEMA_MAX_AGENTS`. Incompatible shapes fail rather than truncating data.
+
+### Lifecycle, metrics, and performance
+
+`pogema_step` performs a raw transition without autoreset, retaining the final
+world state. `puf_step` adapts that transition to Ocean: solved or timed-out
+worlds reset together, retaining rewards and marking all slots terminal.
+`Env.terminated`, `Env.truncated`, and `Env.last_active` retain separate
+last-transition flags across autoreset. At a world boundary,
+`Env.final_observations` contains the pre-reset observations in agent-major
+order; the bound Ocean observations contain the next episode's reset state.
+Finished slots remain inactive, terminal, and zero-reward until world reset.
+
+Ocean's single terminal buffer is the union of termination and truncation.
+The existing trainer therefore does not distinguish them for time-limit
+bootstrapping; separate native flags are available to consumers that do.
+This is an explicit trainer-interface adaptation, not a change to the task's
+termination/truncation conditions.
+
+Logs retain upstream `ISR`, `CSR`, `ep_length`, `SoC`, `makespan`, and
+`avg_throughput` semantics for their applicable modes. In particular, finish
+`ep_length` averages agent solve times, whereas `episode_length` is the
+world's actual duration. Cooperative cost accounting handles agents leaving
+and returning to goals. Ocean convenience logs also include `perf`, `score`,
+return per agent, and deliveries per world-step.
+
+Simulation state, task arrays, scratch, and final-observation storage use one
+allocation at init. Stepping and reset allocate nothing. Collision scratch
+touches agent source/destination cells rather than clearing the whole map.
+Invalid tasks fail with assertions; generated maps have up to ten retries
+instead of returning fewer agents than Ocean's fixed batch requires.
+Native randomness is reproducible but intentionally not NumPy-seed-compatible.
+
+The resizable Raylib preview uses a near-black background, thin blue-gray grid,
+and rounded pale-cyan walls, including the real enclosing wall. Other agents
+are teal; the selected agent, its goal ring, and dashed observation boundary
+are pink. Only the selected agent's goal is shown to avoid clutter.
+**Tab** selects an agent; **Shift+arrows/WASD** controls it.
+In the native viewer, **1–4** select 1–4 simulation steps per second;
+**0** restores the default 60 steps/s. Rendering stays independent of stepping,
+and the header shows the selected rate. Headless evaluation is unaffected.
+
+`tests/test_pogema.c` includes an independent scalar reference for upstream
+collision ordering and exhaustive three-agent transitions, plus tests for
+all observation schemas, native task/map loading, sequence cycling, target
+pools, metrics, inactive agents, truncation, and final-observation retention.
+
+### Topology generation prototype
+
+`scripts/topology_maps.py` is an offline Python exploration tool requiring NumPy
+and Pillow, not an environment dependency. It generates seeded spanning trees,
+braided lattices, single-cut lobes, hierarchical separators, community rings,
+and annular networks, then carves connected room-and-corridor grids.
+
+```sh
+python3 scripts/topology_maps.py --seed 42 --output build/topology/seed42
+python3 scripts/topology_maps.py --family cut --seed 42 --demand-seed 9 \
+    --cross-demand 0.5 --corridor-width 3 --output build/topology/cut-half
+./pogema --env.task_path=build/topology/seed42/cut.ini
+```
+
+Each family exports a `.map` grid, native `.ini` task with an absolute map path,
+`.json` graph/assignment metadata, and `.png` preview; `gallery.png` compares
+the generated layouts. `--side` controls the room lattice, `--extra-edges`
+controls added cycle opportunities, and `--agents` sets an even population.
+Map and demand seeds are independent. Cross-demand is the requested fraction
+of each side's agents assigned opposite-side goals, rounded to whole agents.
+
+Cycle rank, bridges, articulation points, and normalized-Laplacian lambda2
+describe the room graph, not the full free-cell graph or guaranteed solver
+difficulty. The generator checks raster connectivity and unintended corridor
+contacts. Starts/goals are unique and individually reachable; joint MAPF
+feasibility and feasibility within the exported 1024-step horizon are not
+certified. Existing native generation and training defaults are unchanged.
+
 
 ## Smart Buildings Ocean environment
 
@@ -318,6 +506,12 @@ the output cache should be unique to that job:
 
 This command attaches to a captured run; it does not rent a GPU, launch training,
 or stop training. Completed caches remain viewable without an SSH connection.
+
+For each new rental, launch the trainer through `tern_dashboard.py run`, then
+update the descriptor's SSH endpoint and snapshot paths before choosing Watch.
+Wait until the remote snapshot exists before attaching. A plain
+`./puffer train | tee train.log` does not create a snapshot, and the descriptor
+does not automatically follow `build/vast/instance.json` to a new rental.
 
 For manual `run`/`follow`, use fresh output filenames; existing artifacts are not
 overwritten. The palette command reuses its job-specific managed cache.

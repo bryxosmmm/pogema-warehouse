@@ -855,7 +855,7 @@ int main(int argc, char** argv) {
     // Interactive: keep sim at PUF_STEPS_PER_SEC using wall clock.
     // Each tick is still one training step (one forward + one puf_step / ACTION_DT).
     // Slow renders catch up with extra ticks; they do not stretch dt.
-    const double sim_dt = 1.0 / PUF_STEPS_PER_SEC;
+    double sim_dt = 1.0 / PUF_STEPS_PER_SEC;
     double sim_accum = 0.0;
     double sim_prev = -1.0;
     int sim_tick_cap = 5;
@@ -877,6 +877,11 @@ int main(int argc, char** argv) {
             : IsWindowReady()) {
         int ticks = 1;
         if (!headless) {
+            double next_dt = 1.0 / PUF_STEPS_PER_SEC;
+            if (next_dt != sim_dt) {
+                sim_accum = 0.0;
+                sim_dt = next_dt;
+            }
             double now = GetTime();
             ticks = 0;
             if (sim_prev >= 0.0) {
