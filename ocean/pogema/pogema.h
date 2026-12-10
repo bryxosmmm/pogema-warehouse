@@ -33,7 +33,10 @@ typedef float obs_t;
 #define ACT_SIZES {5}
 #define NUM_ATNS 1
 #define MY_VEC_INIT
-#define PUF_STEPS_PER_SEC (env.render_sps ? env.render_sps : 60)
+#ifndef POGEMA_DEFAULT_SPS
+#define POGEMA_DEFAULT_SPS 60
+#endif
+#define PUF_STEPS_PER_SEC (env.render_sps ? env.render_sps : POGEMA_DEFAULT_SPS)
 #ifndef POGEMA_MAX_AGENTS
 #define POGEMA_MAX_AGENTS 1024
 #endif
@@ -1484,15 +1487,24 @@ void puf_render(Env* env) {
     if (!border) {
         background = pogema_night_floor;
         grid = Fade(pogema_night_slate, 0.60f);
+#ifdef PLATFORM_WEB
+        grid = pogema_night_slate;
+#endif
         accent = pogema_night_lime;
         text = pogema_night_white;
     }
     int origin = POGEMA_RADIUS - border;
     int cols = env->width + 2 * border;
     int rows = env->height + 2 * border;
-    float tile = fminf((width - 64.0f) / cols, (height - 142.0f) / rows);
+#ifdef PLATFORM_WEB
+    const float top_padding = 77, bottom_padding = 46, side_padding = 16;
+#else
+    const float top_padding = 82, bottom_padding = 60, side_padding = 32;
+#endif
+    float map_height = height - top_padding - bottom_padding;
+    float tile = fminf((width - 2 * side_padding) / cols, map_height / rows);
     float left = (width - cols * tile) * 0.5f;
-    float top = 82 + (height - 142 - rows * tile) * 0.5f;
+    float top = top_padding + (map_height - rows * tile) * 0.5f;
     float right = left + cols * tile;
     float bottom = top + rows * tile;
     BeginDrawing();
@@ -1500,7 +1512,7 @@ void puf_render(Env* env) {
     DrawText("POGEMA", 32, 22, 20, text);
     const char* stats = TextFormat("%d agents   %d / %d   %d steps/s",
         env->num_agents, env->tick, env->max_episode_steps,
-        env->render_sps ? env->render_sps : 60);
+        env->render_sps ? env->render_sps : POGEMA_DEFAULT_SPS);
     DrawText(stats, width - 32 - MeasureText(stats, 16), 25, 16, muted);
     DrawText(TextFormat("Agent %02d", env->selected), 32, 49, 16, accent);
     DrawText("Local observation", 128, 49, 16, muted);
