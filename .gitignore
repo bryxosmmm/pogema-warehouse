@@ -8,6 +8,12 @@ ocean/osrs/data/
 
 # Build dir
 build/
+/.archive/
+/pogema
+
+# Local Follower checkout and evaluation artifacts
+/follower/
+/follower-results/
 
 # hipified cuda extensions dir [HIP/ROCM]
 pufferlib/extensions/hip/
@@ -73,6 +79,7 @@ coverage.xml
 *.py,cover
 .hypothesis/
 .pytest_cache/
+.ruff_cache/
 
 # Translations
 *.mo

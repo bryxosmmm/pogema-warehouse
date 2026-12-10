@@ -85,6 +85,25 @@ Run it with `./pogema --env.task_path=path/to/task.ini`. Set `vec.total_agents`
 to a multiple of the task's agent count for training. Native map paths replace
 Python's in-process map registry; no Python objects or setup converter are used.
 
+### Procedural warehouses
+
+`warehouse` (or `2`) generates long shelf rows with staggered one-cell crossings
+and open side lanes. Each reset samples distinct starts from side staging and
+distinct initial goals along the shelf faces. In lifelong mode, new goals
+continue to come from shelf faces. The map stays the same size as the fleet
+grows until the side lanes no longer fit all starts; at the default `size=32`,
+32 through 192 agents all use a 48×32 grid. Set both `width` and `height` to
+lock the dimensions explicitly (minimum 18×16).
+
+For benchmark-style lifelong training, start from a CUDA build:
+
+```sh
+./pogema train --env.map_generator=warehouse --env.collision_system=soft \
+  --env.on_target=restart --env.num_agents=128 --env.max_episode_steps=256
+```
+
+Keep the published `wfi_warehouse` map and scenarios separate for evaluation.
+
 ### Procedural mazes
 
 Set `env.map_generator=maze` (or `1`) to generate a fresh connected maze at
@@ -192,12 +211,12 @@ bootstrapping; separate native flags are available to consumers that do.
 This is an explicit trainer-interface adaptation, not a change to the task's
 termination/truncation conditions.
 
-Logs retain upstream `ISR`, `CSR`, `ep_length`, `SoC`, `makespan`, and
-`avg_throughput` semantics for their applicable modes. In particular, finish
-`ep_length` averages agent solve times, whereas `episode_length` is the
-world's actual duration. Cooperative cost accounting handles agents leaving
-and returning to goals. Ocean convenience logs also include `perf`, `score`,
-return per agent, and deliveries per world-step.
+Logs include `perf`, `score`, episode length, deliveries per tick, and the
+one-shot benchmark metrics `ISR`, `CSR`, `SoC`, and `makespan`.
+Lifelong playback shows deliveries per tick over the last 32 ticks.
+`throughput_p10_32` averages the per-episode 10th percentile of those rolling
+rates, excluding the first 32 ticks from the windows. Episodes shorter than
+64 ticks have no such window and contribute zero.
 
 Simulation state, task arrays, scratch, and final-observation storage use one
 allocation at init. Stepping and reset allocate nothing. Collision scratch
