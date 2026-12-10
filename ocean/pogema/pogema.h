@@ -1435,9 +1435,14 @@ static void pogema_draw_goal(Vector2 center, float tile, Color color) {
 
 void puf_render(Env* env) {
     if (!env->rendering) {
+#ifdef PLATFORM_WEB
+        SetConfigFlags(FLAG_MSAA_4X_HINT);
+        InitWindow(800, 780, "POGEMA");
+#else
         SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
         InitWindow(800, 780, "POGEMA");
         SetWindowMinSize(400, 400);
+#endif
         SetTargetFPS(30);
         env->rendering = 1;
         if (env->map_generator == 2) {
