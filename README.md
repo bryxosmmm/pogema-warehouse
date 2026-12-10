@@ -24,3 +24,7 @@ Omit the checkpoint path to run without the trained policy. In the native previe
 - **Evaluation:** `benchmark/` evaluates policies on matched published layouts and goal streams. The headline score is mean goal arrivals per tick over 5,000-tick runs. Also report rolling p10 throughput and overdue robot-time. The [benchmark README](benchmark/README.md) has the commands and map sources.
 
 Training checkpoints and raw results are local artifacts, not tracked here. The browser demo bundles the selected Prior Mixed weights in its [separate repository](https://github.com/bryxosmmm/pogema-demo).
+
+## Acknowledgments
+
+Thanks to the [PufferLib](https://github.com/PufferAI/PufferLib) developers for the RL training and inference stack, and to the [POGEMA](https://github.com/Cognitive-AI-Systems/pogema) developers for the grid-world environment and movement rules our native C simulator is based on.
