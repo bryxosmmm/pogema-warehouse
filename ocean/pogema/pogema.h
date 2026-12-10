@@ -37,6 +37,9 @@ typedef float obs_t;
 #define POGEMA_DEFAULT_SPS 60
 #endif
 #define PUF_STEPS_PER_SEC (env.render_sps ? env.render_sps : POGEMA_DEFAULT_SPS)
+#ifdef POGEMA_WEB_SPEED_SLIDER
+int pogema_web_speed(void);
+#endif
 #ifndef POGEMA_MAX_AGENTS
 #define POGEMA_MAX_AGENTS 1024
 #endif
@@ -1453,11 +1456,15 @@ void puf_render(Env* env) {
             assert(env->rover_heading);
         }
     }
+#ifdef POGEMA_WEB_SPEED_SLIDER
+    env->render_sps = pogema_web_speed();
+#else
     for (int speed = 0; speed <= 4; speed++) {
         if (IsKeyPressed(KEY_ZERO + speed)) {
             env->render_sps = speed;
         }
     }
+#endif
     if (IsKeyPressed(KEY_TAB)) {
         env->selected = (env->selected + 1) % env->num_agents;
     }
@@ -1619,7 +1626,9 @@ void puf_render(Env* env) {
     }
     int footer_y = width < 560 ? height - 46 : height - 34;
     DrawText("TAB  select agent", 32, footer_y, 14, muted);
+#ifndef POGEMA_WEB_SPEED_SLIDER
     DrawText("1-4  steps/s   0  default", 32, footer_y - 20, 14, muted);
+#endif
     const char* controls = "SHIFT + arrows / WASD  move";
     DrawText(controls, width < 560 ? 32 : width - 32 - MeasureText(controls, 14),
         width < 560 ? height - 25 : footer_y, 14, muted);

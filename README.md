@@ -5,6 +5,33 @@ PufferLib is a fast and sane reinforcement learning library that can train tiny,
 
 All of our documentation is hosted at [puffer.ai](https://puffer.ai "PufferLib Documentation"). @jsuarez5341 on [Discord](https://discord.gg/puffer) for support. Post there before opening issues. We're always looking for new contributors!
 
+## Warehouse routing project
+
+We train a shared policy to move robots through a warehouse without blocking
+each other. Robots see a local patch of the grid and choose a cardinal move
+or wait. Each arrival earns +1 and assigns a new goal. This is a lifelong
+routing simulator, not a model of order fulfillment.
+
+- **Train:** `ocean/pogema/pogema.h` is the C environment; `config/pogema.ini`
+  configures maps and PPO. The project pretrains movement on procedural open
+  maps and mazes, then fine-tunes on warehouses while retaining some general
+  practice. Prior Mixed is the selected checkpoint from that mixed run.
+- **Evaluate:** [the warehouse benchmark](benchmark/README.md) runs matched
+  layouts and goal streams for 5,000 ticks. Report arrivals/tick, rolling
+  p10 throughput, and overdue robot-time. [Results and protocol](PRESENTATION_HANDOFF.md).
+- **Try it:** [browser demo](https://bryxosmmm.github.io/pogema-demo/) or run
+  the native preview below. The demo is separate from the training project.
+
+```sh
+bash build.sh pogema --cpu
+./pogema /path/to/prior-mixed.bin --env.map_generator=warehouse \
+  --env.width=16 --env.height=16 --env.num_agents=12 \
+  --env.on_target=2 --env.collision_system=2 --env.max_episode_steps=5000
+```
+
+Omit the checkpoint to run without the trained policy. Training checkpoints
+and raw results are local artifacts, not tracked in this repository.
+
 ## POGEMA Ocean environment
 
 `ocean/pogema/pogema.h` implements the standard
